@@ -1,0 +1,17 @@
+# Сборка
+build/
+obj/
+*.obj
+*.pdb
+*.ilk
+*.exe
+
+# Локальные настройки и артефакты работы
+bin/hint.ini
+bin/templates.bin
+bin/dump.png
+bin/calibration.png
+
+# Stockfish (103 МБ) — GitHub не принимает файлы больше 100 МБ.
+# Скачать: https://stockfishchess.org/download/
+bin/stockfish*.exe
