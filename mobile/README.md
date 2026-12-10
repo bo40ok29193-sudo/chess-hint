@@ -102,8 +102,8 @@ iPhone/iPad — **анализатор скриншотов**: вы делает
 
 IPA нельзя собрать на Windows — нужен macOS с Xcode. Есть два пути.
 
-**GitHub Actions (без Mac).** Workflow `.github/workflows/ios-unsigned.yml`
-собирает неподписанный IPA и выкладывает его артефактом:
+**GitHub Actions (без Mac).** Workflow `.github/workflows/mobile-build.yml`
+собирает APK и неподписанный IPA и выкладывает их артефактами:
 
 1. Запустите workflow вручную (`Actions → Build unsigned IPA → Run workflow`).
 2. Скачайте артефакт `ChessHint-unsigned-ipa`, внутри `ChessHint-unsigned.ipa`.
