@@ -25,8 +25,10 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Android SDK 34
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Gradle 8.7
         uses: gradle/actions/setup-gradle@v3
@@ -45,7 +47,7 @@ jobs:
 
   ios:
     name: iOS unsigned IPA
-    runs-on: macos-14
+    runs-on: macos-15
     defaults:
       run:
         working-directory: mobile/ios
