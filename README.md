@@ -326,7 +326,10 @@ chess-hint/
 В папке [`mobile/`](mobile/) — Android-приложение с живыми стрелками поверх
 игры и iOS-анализатор скриншотов (системный оверлей на iOS невозможен).
 
-- `mobile/chess-hint-android.apk` — готовый APK (Android 8.0+).
+- [Скачать APK](https://github.com/bo40ok29193-sudo/chess-hint/releases/download/mobile-v1.0/chess-hint-android.apk)
+  — Android 8.0+, живые стрелки поверх игры.
+- [Скачать IPA](https://github.com/bo40ok29193-sudo/chess-hint/releases/download/mobile-v1.0/ChessHint-unsigned.ipa)
+  — iOS 16+, без подписи (ставить через AltStore / Sideloadly / Xcode).
 - `mobile/ios/` — SwiftUI-проект и `project.yml` для XcodeGen.
 - `.github/workflows/mobile-build.yml` — сборка APK и неподписанного IPA.
 
