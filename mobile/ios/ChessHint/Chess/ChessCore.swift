@@ -154,6 +154,20 @@ enum ChessCore {
         return position.fen()
     }
 
+    /// Если новая доска отличается от предыдущей ровно на один ход,
+    /// возвращает сторону хода для новой позиции.
+    static func sideAfterMove(
+        previous: [Character],
+        previousSide: Bool,
+        next: [Character]
+    ) -> Bool? {
+        guard previous != next else { return nil }
+        let position = Position(board: previous)
+        position.whiteToMove = previousSide
+        guard applyBoardDiff(position, next) != nil else { return nil }
+        return !previousSide
+    }
+
     private static func castlingRights(_ board: [Character]) -> Int {
         var rights = 0
         if board[4] == "K" {

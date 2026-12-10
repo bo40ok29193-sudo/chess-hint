@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import Photos
 import UIKit
 
 struct EngineHint: Identifiable, Equatable {
@@ -20,20 +21,33 @@ final class AppState: ObservableObject {
     @Published var boardNorm = CGRect(x: 0.06, y: 0.20, width: 0.88, height: 0.60)
     @Published var whiteBottom = true
     @Published var whiteToMove = true
-    @Published var status = "Загрузите скриншот партии"
+    @Published var status = "Сделайте скриншот партии и нажмите «Последний скриншот»"
     @Published var hints: [EngineHint] = []
     @Published var fen = ""
     @Published var engineReady = false
+    @Published var autoAnalyze = true
 
     private var token = 0
     private var info: [Int: EngineHint] = [:]
     private var lastFen = ""
+    private let defaults = UserDefaults.standard
+    private var lastAnalyzedShot: Date?
+    private var previousBoard: [Character]?
+    private var loadingShot = false
+    private var hasSavedBoard = false
 
     init() {
         recognizer.load()
         whiteBottom = recognizer.whiteBottom
+        autoAnalyze = defaults.object(forKey: "autoAnalyze") as? Bool ?? true
+        if let stored = defaults.array(forKey: "boardNorm") as? [Double], stored.count == 4 {
+            boardNorm = CGRect(
+                x: stored[0], y: stored[1], width: stored[2], height: stored[3]
+            )
+            hasSavedBoard = true
+        }
         if recognizer.ready {
-            status = "Шаблоны загружены. Выберите скриншот и нажмите «Анализ»"
+            status = "Шаблоны загружены. Нажмите «Последний скриншот»"
         }
         engine.onLine = { [weak self] token, line in
             self?.handleEngineLine(token: token, line: line)
@@ -45,6 +59,84 @@ final class AppState: ObservableObject {
 
     var calibrated: Bool { recognizer.ready }
 
+    func setAutoAnalyze(_ enabled: Bool) {
+        autoAnalyze = enabled
+        defaults.set(enabled, forKey: "autoAnalyze")
+        if enabled {
+            analyzeLatestIfNeeded()
+        }
+    }
+
+    /// Запоминает рамку доски, чтобы не обводить её каждый раз.
+    func persistBoard() {
+        let rect = boardNorm.standardized
+        defaults.set(
+            [rect.minX, rect.minY, rect.width, rect.height].map { Double($0) },
+            forKey: "boardNorm"
+        )
+        hasSavedBoard = true
+    }
+
+    func handleURL(_ url: URL) {
+        guard url.scheme == "chesshint" else { return }
+        analyzeLatest()
+    }
+
+    /// Самый свежий скриншот из Фото: загрузить и сразу проанализировать.
+    func analyzeLatest() {
+        guard !loadingShot else { return }
+        loadingShot = true
+        status = "Ищу последний скриншот…"
+        newestScreenshot(requestPermission: true) { [weak self] image, date in
+            guard let self else { return }
+            self.loadingShot = false
+            guard let image else {
+                self.status = "Скриншот не найден. Разрешите доступ к Фото в настройках"
+                return
+            }
+            self.lastAnalyzedShot = date
+            self.setImage(image)
+            self.calibrateIfNeededThenAnalyze()
+        }
+    }
+
+    /// Вызывается при возврате в приложение: анализирует только новый снимок.
+    func analyzeLatestIfNeeded() {
+        guard autoAnalyze, recognizer.ready, !loadingShot else { return }
+        let auth = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        guard auth == .authorized || auth == .limited else { return }
+        loadingShot = true
+        newestScreenshot(requestPermission: false) { [weak self] image, date in
+            guard let self else { return }
+            self.loadingShot = false
+            guard let image else { return }
+            if let date, let last = self.lastAnalyzedShot, date <= last { return }
+            self.lastAnalyzedShot = date
+            self.setImage(image)
+            self.analyze()
+        }
+    }
+
+    /// Первый запуск: если на снимке начальная позиция — калибруемся сами.
+    private func calibrateIfNeededThenAnalyze() {
+        if !recognizer.ready {
+            guard let frame else { return }
+            let rect = pixelRect(frame)
+            guard rect.width >= 160, rect.height >= 160 else {
+                status = "Обведите доску на снимке начальной позиции и нажмите «Калибровать»"
+                return
+            }
+            if let error = recognizer.calibrate(frame: frame, boardRect: rect) {
+                status = "Калибровка: \(error)"
+                return
+            }
+            recognizer.save()
+            persistBoard()
+            whiteBottom = recognizer.whiteBottom
+        }
+        analyze()
+    }
+
     func setImage(_ image: UIImage) {
         guard let frame = FrameImage.from(uiImage: image) else {
             status = "Не удалось прочитать изображение"
@@ -54,8 +146,26 @@ final class AppState: ObservableObject {
         self.frame = frame
         self.hints = []
         self.fen = ""
+        if !hasSavedBoard {
+            let aspect = CGFloat(frame.width) / CGFloat(frame.height)
+            var width = 0.94
+            var height = 0.90
+            if aspect >= 1 {
+                width = height / aspect
+            } else {
+                height = width * aspect
+            }
+            width = min(0.94, max(0.30, width))
+            height = min(0.90, max(0.30, height))
+            boardNorm = CGRect(
+                x: (1 - width) / 2,
+                y: 0.50 - height / 2,
+                width: width,
+                height: height
+            )
+        }
         if recognizer.ready {
-            status = "Скриншот загружен. Обведите доску и нажмите «Анализ»"
+            status = "Скриншот загружен. Нажмите «Анализ»"
         } else {
             status = "Обведите доску на начальной позиции и нажмите «Калибровать»"
         }
@@ -76,8 +186,9 @@ final class AppState: ObservableObject {
             return
         }
         recognizer.save()
+        persistBoard()
         whiteBottom = recognizer.whiteBottom
-        status = "Калибровка готова. Обведите доску на текущей позиции и нажмите «Анализ»"
+        status = "Калибровка готова"
         analyze()
     }
 
@@ -92,6 +203,18 @@ final class AppState: ObservableObject {
             status = "Доска не распознана — проверьте рамку и ориентацию"
             return
         }
+
+        // Сторона хода: если доска изменилась ровно на один ход — выводим её сами.
+        if let previous = previousBoard,
+           let inferred = ChessCore.sideAfterMove(
+               previous: previous,
+               previousSide: whiteToMove,
+               next: recognized.board
+           ) {
+            whiteToMove = inferred
+        }
+        previousBoard = recognized.board
+
         let fen = ChessCore.analysisFen(board: recognized.board, whiteToMove: whiteToMove)
         self.fen = fen
         lastFen = fen
@@ -196,6 +319,61 @@ final class AppState: ObservableObject {
     private func intValue(_ tokens: [String], _ index: Int) -> Int? {
         guard let raw = tokens[safe: index] else { return nil }
         return Int(raw)
+    }
+
+    private func newestScreenshot(
+        requestPermission: Bool,
+        completion: @escaping (UIImage?, Date?) -> Void
+    ) {
+        let handle: (PHAuthorizationStatus) -> Void = { auth in
+            guard auth == .authorized || auth == .limited else {
+                DispatchQueue.main.async { completion(nil, nil) }
+                return
+            }
+
+            let options = PHFetchOptions()
+            options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+            options.fetchLimit = 100
+            let assets = PHAsset.fetchAssets(with: .image, options: options)
+
+            var chosen: PHAsset?
+            assets.enumerateObjects { asset, _, stop in
+                if asset.mediaSubtypes.contains(.photoScreenshot) {
+                    chosen = asset
+                    stop.pointee = true
+                }
+            }
+            guard let asset = chosen ?? assets.firstObject else {
+                DispatchQueue.main.async { completion(nil, nil) }
+                return
+            }
+
+            let request = PHImageRequestOptions()
+            request.isNetworkAccessAllowed = true
+            request.deliveryMode = .highQualityFormat
+            PHImageManager.default().requestImageDataAndOrientation(
+                for: asset,
+                options: request
+            ) { data, _, _, info in
+                let cancelled = (info?[PHImageCancelledKey] as? Bool) ?? false
+                let image = data.flatMap { UIImage(data: $0) }
+                DispatchQueue.main.async {
+                    completion(cancelled ? nil : image, asset.creationDate)
+                }
+            }
+        }
+
+        let current = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        switch current {
+        case .notDetermined where requestPermission:
+            PHPhotoLibrary.requestAuthorization(for: .readWrite) { status in
+                handle(status)
+            }
+        case .notDetermined:
+            completion(nil, nil)
+        default:
+            handle(current)
+        }
     }
 
     private func pixelRect(_ frame: FrameImage) -> CGRect {

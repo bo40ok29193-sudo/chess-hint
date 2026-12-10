@@ -25,6 +25,7 @@ struct ContentView: View {
 
     @StateObject private var state = AppState()
     @State private var pickerItem: PhotosPickerItem?
+    @Environment(\.scenePhase) private var scenePhase
 
     private let accent = Color(red: 1.0, green: 0.62, blue: 0.26)
     private let card = Color(red: 0.09, green: 0.10, blue: 0.12)
@@ -57,6 +58,14 @@ struct ContentView: View {
                     await MainActor.run { state.setImage(image) }
                 }
             }
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active {
+                state.analyzeLatestIfNeeded()
+            }
+        }
+        .onOpenURL { url in
+            state.handleURL(url)
         }
     }
 
@@ -102,7 +111,7 @@ struct ContentView: View {
                         Image(systemName: "square.grid.3x3")
                             .font(.system(size: 34))
                             .foregroundColor(accent)
-                        Text("Выберите скриншот партии")
+                        Text("Сделайте скриншот партии")
                             .font(.system(size: 14))
                             .foregroundColor(.gray)
                     }
@@ -138,9 +147,28 @@ struct ContentView: View {
     private var controls: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                PhotosPicker(selection: $pickerItem, matching: .images) {
-                    controlLabel("Скриншот", system: "photo", filled: false)
+                Button {
+                    state.analyzeLatest()
+                } label: {
+                    controlLabel(
+                        "Последний скриншот",
+                        system: "clock.arrow.circlepath",
+                        filled: true
+                    )
                 }
+
+                PhotosPicker(selection: $pickerItem, matching: .images) {
+                    controlLabel("Выбрать", system: "photo", filled: false)
+                }
+            }
+
+            HStack(spacing: 8) {
+                Button {
+                    state.analyze()
+                } label: {
+                    controlLabel("Анализ", system: "bolt.fill", filled: false)
+                }
+                .disabled(state.image == nil)
 
                 Button {
                     state.calibrate()
@@ -150,15 +178,6 @@ struct ContentView: View {
                 .disabled(state.image == nil)
 
                 Button {
-                    state.analyze()
-                } label: {
-                    controlLabel("Анализ", system: "bolt.fill", filled: true)
-                }
-                .disabled(state.image == nil)
-            }
-
-            HStack(spacing: 8) {
-                Button {
                     state.swapSide()
                 } label: {
                     controlLabel(
@@ -167,7 +186,9 @@ struct ContentView: View {
                         filled: false
                     )
                 }
+            }
 
+            HStack(spacing: 8) {
                 Button {
                     state.flip()
                 } label: {
@@ -179,6 +200,22 @@ struct ContentView: View {
                 } label: {
                     controlLabel("Сброс", system: "trash", filled: false)
                 }
+            }
+
+            HStack(spacing: 6) {
+                Toggle("", isOn: Binding(
+                    get: { state.autoAnalyze },
+                    set: { state.setAutoAnalyze($0) }
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .tint(accent)
+
+                Text("Автоанализ нового скриншота при открытии")
+                    .font(.system(size: 11))
+                    .foregroundColor(.gray)
+
+                Spacer()
             }
         }
     }
@@ -217,6 +254,9 @@ struct ContentView: View {
                     width: abs(a.x - b.x),
                     height: abs(a.y - b.y)
                 )
+            }
+            .onEnded { _ in
+                state.persistBoard()
             }
     }
 
