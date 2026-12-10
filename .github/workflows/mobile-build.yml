@@ -53,7 +53,7 @@ jobs:
 
   ios:
     name: iOS unsigned IPA
-    runs-on: macos-15
+    runs-on: macos-15-intel
     defaults:
       run:
         working-directory: mobile/ios
