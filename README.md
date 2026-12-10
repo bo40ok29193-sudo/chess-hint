@@ -318,3 +318,17 @@ chess-hint/
 
 Лицензия: делайте что хотите. Stockfish распространяется по GPLv3 —
 если вы распространяете сборку вместе с ним, соблюдайте его лицензию.
+
+---
+
+## Мобильные версии (Android / iOS)
+
+В папке [`mobile/`](mobile/) — Android-приложение с живыми стрелками поверх
+игры и iOS-анализатор скриншотов (системный оверлей на iOS невозможен).
+
+- `mobile/chess-hint-android.apk` — готовый APK (Android 8.0+).
+- `mobile/ios/` — SwiftUI-проект и `project.yml` для XcodeGen.
+- `.github/workflows/mobile-build.yml` — сборка APK и неподписанного IPA.
+
+Подробности, инструкции по установке и подписи — в
+[`mobile/README.md`](mobile/README.md).

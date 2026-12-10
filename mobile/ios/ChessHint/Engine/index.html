@@ -1,0 +1,62 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>html,body{margin:0;padding:0;background:transparent;overflow:hidden}</style>
+</head>
+<body>
+<script src="stockfish.asm.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  function emit(line) {
+    line = String(line);
+    if (window.Android && window.Android.onLine) {
+      window.Android.onLine(window.__token | 0, line);
+      return;
+    }
+    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.engine) {
+      window.webkit.messageHandlers.engine.postMessage({ token: window.__token | 0, line: line });
+      return;
+    }
+    if (window.console) console.log("engine: " + line);
+  }
+
+  function wanted(line) {
+    if (line.indexOf("uciok") === 0 || line.indexOf("readyok") === 0) return true;
+    if (line.indexOf("bestmove") === 0) return true;
+    if (line.indexOf("info") === 0 && line.indexOf(" score ") >= 0 && line.indexOf(" pv ") >= 0) return true;
+    return false;
+  }
+
+  window.__token = 0;
+  window.sendCmd = function (cmd) {
+    if (window.__sf) window.__sf.postMessage(String(cmd), true);
+  };
+
+  window.startAnalysis = function (token, fen, movetime) {
+    window.__token = token | 0;
+    window.sendCmd("position fen " + fen);
+    window.sendCmd("go movetime " + (movetime | 0));
+  };
+
+  window.setMultiPv = function (n) {
+    window.sendCmd("setoption name MultiPV value " + (n | 0));
+  };
+
+  try {
+    window.__sf = STOCKFISH();
+    window.__sf.onmessage = function (line) {
+      line = String(line);
+      if (wanted(line)) emit(line);
+    };
+    window.__ready = true;
+  } catch (e) {
+    emit("engineerror " + (e && e.message ? e.message : String(e)));
+  }
+})();
+</script>
+</body>
+</html>
